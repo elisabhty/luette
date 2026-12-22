@@ -1,0 +1,1 @@
+{ "name": "luette", "private": true, "type": "module", "scripts": { "test": "node --test tests/*.test.mjs", "version": "node outils/version.mjs", "local": "python3 -m http.server 8080" } }
