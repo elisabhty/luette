@@ -11,7 +11,8 @@ import { retiens, noteCause, noteRemede, choisitRemede, forme, priorite, nomNote
 import { CHANSONS, phrase } from './cerveau/chansons.js';
 import { meilleurTon } from './cerveau/harmonie.js';
 import { garde, range } from './coffre.js';
-import { decrit, bravo, Ou, cents, POURQUOI_ESSAI } from './mots.js';
+import { decrit, bravo, Ou, note100, POURQUOI_ESSAI } from './mots.js';
+import { anneaux } from './bilan.js';
 import { juste, contourJuste, choeur } from './choeur.js';
 import { eleveVirtuel, ELEVES } from './cerveau/virtuel.js';
 import { dit } from './son.js';
@@ -24,8 +25,12 @@ export async function rejoue(S, p, quoi) {
 }
 export const deuxVoix = (S, p) => [{ t: 'Ta voix', icone: 'joue', f: () => rejoue(S, p, 'brut').catch(() => {}) }, { t: 'Ta voix, juste', icone: 'joue', f: () => rejoue(S, p, 'juste').catch(() => {}) }];
 
-function pistes(E) { const o = tete(E.p); return h('div.pistes', o.map((k) => h('div.piste' + (k === o[0] ? '.premiere' : ''), { 'data-k': k }, h('span', CAUSES[k].titre), h('i', h('b', { style: { width: Math.max(3, E.p[k] * 100) + '%' } })), h('span', pc(E.p[k]))))); }
-const preuves = (E) => h('ul.preuves', E.histoire.slice(1).map((x) => h('li', ESSAIS[x.essai].effet[x.mot])));
+/* Les pistes : les trois plus probables, une icône et une barre chacune. Elles se reclassent après chaque essai. */
+const jeton = (n) => h('span.jeton', ico(n));
+function classe(el, p) { const o = tete(p); for (const d of el.children) { const k = d.dataset.k, r = o.indexOf(k); d.style.order = r; d.hidden = r > 2; d.classList.toggle('premiere', r === 0); d.querySelector('i > b').style.width = Math.max(3, p[k] * 100) + '%'; d.querySelector(':scope > b').textContent = pc(p[k]); } }
+function pistes(p) { const el = h('ul.pistes', Object.keys(CAUSES).map((k) => h('li.piste', { 'data-k': k }, jeton(k), h('span', CAUSES[k].titre), h('b'), h('i', h('b'))))); classe(el, p); return el; }
+const preuves = (E) => h('ul.preuves', E.histoire.slice(1).map((x) => h('li', ico('coche'), ESSAIS[x.essai].effet[x.mot])));
+const carteEssai = (e, texte) => h('div.essai', jeton('essai-' + e), h('h3', ESSAIS[e].titre), h('p', texte));
 
 /* L'enquête, montrée à l'écran. Rend {cause, p, E}. */
 export async function enquete(S, p0, sy) {
@@ -33,12 +38,12 @@ export async function enquete(S, p0, sy) {
   let n = 0;
   while (!E.fini) {
     const e = E.prochain(); if (!e) break; const o = tete(E.p); S.humeur('enquete');
-    await S.panneau({ titre: n ? `Pas encore sûre` : `Pourquoi ${r.s && r.s !== '-' ? `« ${r.s} »` : `ce ${nomNote(r.but, false)}`} ?`, voix: n ? null : 'enquete', corps: [pistes(E), n ? preuves(E) : null, h('p', h('b.gras', ESSAIS[e].titre + '. '), POURQUOI_ESSAI(CAUSES[o[0]].nom, CAUSES[o[1]].nom))].filter(Boolean), actions: [{ t: n ? 'Faire cet essai' : 'Faire un essai', v: 1 }] });
+    await S.panneau({ titre: n ? `Pas encore sûre` : `Pourquoi ${r.s && r.s !== '-' ? `« ${r.s} »` : `ce ${nomNote(r.but, false)}`} ?`, voix: n ? null : 'enquete', corps: [pistes(E.p), carteEssai(e, POURQUOI_ESSAI(CAUSES[o[0]].nom, CAUSES[o[1]].nom))], actions: [{ t: n ? 'Faire cet essai' : 'Faire un essai', v: 1 }] });
     const ph = E.phrase(e); S.humeur('calme'); S.port.montre(ph, { focus: ph.focus }); await S.panneau({ titre: ESSAIS[e].titre, texte: ESSAIS[e].consigne, voix: 'essai-' + e }); await S.pause(e === 'moi' ? 2600 : 2900);
     const q = await S.prend(ph, { focus: ph.focus, avant: e === 'moi' ? async () => { S.dis('C’est toi, juste'); S.port.montre(p0.ph, { focus: sy.note }); await rejoue(S, p0, 'juste'); await S.pause(200); S.port.montre(ph, { focus: ph.focus }); S.dis(''); } : null });
     retiens(el, q.prise); const h2 = E.repond(e, q.prise, ph); n++; S.port.etiquette(ph.focus, ESSAIS[e].effet[h2.mot]); S.humeur(h2.mot === 'mieux' ? 'ravie' : 'enquete');
-    const v = pistes({ p: E.histoire[E.histoire.length - 2].p }); S.panneau({ titre: ESSAIS[e].effet[h2.mot], corps: v }); await S.pause(650); // les barres glissent vers leur nouvelle valeur
-    for (const d of v.children) { const k = d.dataset.k; d.querySelector('b').style.width = Math.max(3, E.p[k] * 100) + '%'; d.lastChild.textContent = pc(E.p[k]); d.classList.toggle('premiere', k === E.tete); } await S.pause(1700);
+    const v = pistes(E.histoire[E.histoire.length - 2].p); S.panneau({ titre: ESSAIS[e].effet[h2.mot], corps: v }); await S.pause(650); // les barres glissent vers leur nouvelle valeur
+    classe(v, E.p); await S.pause(1700);
   }
   const c = E.tete, sur = E.certitude; noteCause(el, E.p, sur > 0.6 ? c : null); S.humeur('ravie');
   const seconde = tete(E.p)[1];
@@ -63,9 +68,9 @@ export async function soigne(S, p0, sy, cause) {
 export async function retour(S, p0, sy, cause, R) {
   const el = S.app.el; S.port.montre(p0.ph, { focus: sy.note }); await S.panneau({ titre: 'La phrase du début', texte: 'Comme avant, sans y penser.', voix: 'retour' }); await S.pause(3300); const q = await S.prend(p0.ph, { focus: sy.note }); retiens(el, q.prise);
   const a = sy.ecart, b = ecartNote(q.prise.notes[sy.note]), mieux = b < a * 0.72; noteRemede(el, R.id, mieux); el.enquetes.unshift({ t: Date.now(), cause, note: Math.round(sy.r.but), syllabe: sy.r.s && sy.r.s !== '-' ? sy.r.s : null, avant: Math.round(a), apres: Math.round(b), remede: R.id }); if (el.enquetes.length > 40) el.enquetes.pop(); garde(el);
-  S.humeur(mieux ? 'ravie' : 'calme');
-  const carte = (t, v, p, cl) => h('button' + (cl || ''), { type: 'button', onclick: () => rejoue(S, p, 'brut').catch(() => {}) }, h('small', ico('joue'), t), h('b', Math.round(v)), h('small', 'cents d’écart moyen'));
-  await S.panneau({ titre: mieux ? (b < 30 ? 'Débloquée' : 'Nettement mieux') : b < a ? 'Ça commence à bouger' : 'Elle résiste encore', texte: mieux ? `${Ou(sy.r)} s’est rapproché de ${cents(a - b)}. Écoute les deux.` : 'Une séance suffit rarement. Je garde cette note dans mon carnet et on y revient.', voix: mieux ? 'mieux' : 'presque', corps: h('div.avant', carte('Avant', a, p0), carte('Maintenant', b, q, mieux ? '.mieux' : '')), actions: [{ t: 'Continuer', v: 1 }] });
+  S.humeur(mieux ? 'ravie' : 'calme'); if (mieux) S.fete();
+  const carte = (t, v, p, cl) => h('button' + (cl || ''), { type: 'button', onclick: () => rejoue(S, p, 'brut').catch(() => {}) }, h('small', ico('joue'), t), h('b', note100(v)), h('small', 'sur 100'));
+  await S.panneau({ titre: mieux ? (b < 30 ? 'Débloquée' : 'Nettement mieux') : b < a ? 'Ça commence à bouger' : 'Elle résiste encore', texte: mieux ? `${Ou(sy.r)}, avant et après. Touche pour écouter.` : 'Une séance suffit rarement. Je garde cette note dans mon carnet et on y revient.', voix: mieux ? 'mieux' : 'presque', corps: h('div.avant', carte('Avant', a, p0), carte('Maintenant', b, q, mieux ? '.mieux' : '')), actions: [{ t: 'Continuer', v: 1 }] });
   return { q, mieux, a, b };
 }
 
@@ -94,32 +99,32 @@ export async function seance(app, { demo = null } = {}) {
       const m = compose(elc, { viser, but: i === 0 ? but : null, recents, voyelles: demo ? ['a'] : undefined }); recents.push(m.cle, m.motif); if (demo) { const mx = Math.max(...m.notes.map((n) => n.midi)); const d = Math.max(0, (demo === 'passage' || demo === 'voyelle' || demo === 'poussee' ? 67 : 64) - mx); m.notes = m.notes.map((n) => ({ ...n, midi: n.midi + d })); if (demo === 'souffle') m.notes[m.notes.length - 1].dur = 2.1; }
       S.humeur('calme'); S.port.montre({ notes: m.notes }); await S.panneau({ titre: i ? 'Une autre, sur mesure' : 'Une phrase écrite pour toi', texte: demo ? 'Je l’invente à partir de ce que j’entends de cette voix.' : `${m.pourquoi} Je te donne ${pc(m.p)} de chances de la réussir.`, actions: [{ t: 'Écouter', v: 1, icone: 'joue' }] });
       const ph = { notes: m.notes }; const q = await S.prend(ph); note(q); retiens(el, q.prise); garde(vrai); sy = symptome(q.prise); p = q;
-      if (sy) { S.port.etiquette(sy.note, decrit(sy).bulle); S.port.notes[sy.note].classList.add('focus'); break; }
-      S.humeur('ravie'); const B = bravo(q.prise); await S.panneau({ ...{ titre: B.titre, texte: B.detail }, voix: i < essais - 1 ? 'propre' : null, duo: true, actions: [...deuxVoix(S, q), { t: i < essais - 1 ? 'Plus difficile' : 'Continuer', v: 1 }] }); viser -= 0.13;
+      if (sy) { S.port.notes[sy.note].classList.add('focus'); S.port.etiquette(sy.note, decrit(sy).bulle); break; }
+      S.humeur('ravie'); const B = bravo(q.prise); await S.panneau({ ...{ titre: B.titre, texte: B.detail }, corps: anneaux(q.prise), voix: i < essais - 1 ? 'propre' : null, duo: true, actions: [...deuxVoix(S, q), { t: i < essais - 1 ? 'Plus difficile' : 'Continuer', v: 1 }] }); viser -= 0.13;
     }
     // 3 à 5. L'enquête, le remède, le retour
     let res = null;
     if (sy) {
-      S.humeur('enquete'); const D = decrit(sy); await S.panneau({ titre: D.titre, texte: D.detail, voix: 'coince', duo: true, actions: [...deuxVoix(S, p), { t: 'Chercher pourquoi', v: 1 }] }); S.progres(2, N); const Q = await enquete(S, p, sy); E0 = Q; if (demo) { const jusq = Q.cause === demo; S.humeur(jusq ? 'ravie' : 'doute'); await S.panneau({ titre: jusq ? 'Bien vu' : 'Raté', texte: jusq ? `Le défaut caché de ${ELEVES[demo].prenom} était bien ${CAUSES[demo].nom}.` : `Le défaut caché de ${ELEVES[demo].prenom} était ${CAUSES[demo].nom}. Ça m’arrive.`, actions: [{ t: 'Voir la suite', v: 1 }] }); }
+      S.humeur('enquete'); const D = decrit(sy, p.prise); await S.panneau({ titre: D.titre, texte: D.detail, corps: anneaux(p.prise), voix: 'coince', duo: true, actions: [...deuxVoix(S, p), { t: 'Chercher pourquoi', v: 1 }] }); S.progres(2, N); const Q = await enquete(S, p, sy); E0 = Q; if (demo) { const jusq = Q.cause === demo; S.humeur(jusq ? 'ravie' : 'doute'); await S.panneau({ titre: jusq ? 'Bien vu' : 'Raté', texte: jusq ? `Le défaut caché de ${ELEVES[demo].prenom} était bien ${CAUSES[demo].nom}.` : `Le défaut caché de ${ELEVES[demo].prenom} était ${CAUSES[demo].nom}. Ça m’arrive.`, actions: [{ t: 'Voir la suite', v: 1 }] }); }
       S.progres(3, N); const R = await soigne(S, p, sy, demo || Q.cause); res = await retour(S, p, sy, demo || Q.cause, R); note(res.q); p = res.mieux ? res.q : p;
     }
     if (demo) { son.virtuel = null; app.el = vrai; await S.panneau({ titre: 'À ton tour ?', texte: 'Avec une vraie voix, c’est encore plus intéressant.', actions: [{ t: vrai.accueilli ? 'Commencer ma séance' : 'Faire connaissance', v: 1 }, { t: 'Plus tard', v: 0, lien: true }] }).then((v) => { app.suite = v ? (vrai.accueilli ? 'seance' : 'accueil') : null; }); S.ferme(); return true; }
     // 6. Dans une vraie chanson
     S.progres(4, N); const Z = choisitPhrase(el, sy); S.humeur('calme'); S.port.montre(Z.ph); await S.panneau({ titre: 'Maintenant, en chanson', texte: `« ${Z.ch.titre} », ${Z.dec} pour ta voix.`, voix: 'chanson', actions: [{ t: 'Écouter', v: 1, icone: 'joue' }] });
-    let best = null; for (let i = 0; i < 2; i++) { const q = await S.prend(Z.ph, { modele: i === 0 }); note(q); retiens(el, q.prise); if (!best || q.prise.ecart < best.prise.ecart) best = q; const s = symptome(q.prise, { seuil: 48 }), B = s ? decrit(s) : bravo(q.prise); if (s) S.port.etiquette(s.note, B.bulle); S.humeur(s ? 'calme' : 'ravie'); const a = await S.panneau({ titre: B.titre, texte: B.detail, duo: true, actions: [...deuxVoix(S, q), { t: 'Continuer', v: 1 }, i === 0 ? { t: 'Encore une fois', v: 'encore', lien: true } : null] }); if (a !== 'encore') break; }
+    let best = null; for (let i = 0; i < 2; i++) { const q = await S.prend(Z.ph, { modele: i === 0 }); note(q); retiens(el, q.prise); if (!best || q.prise.ecart < best.prise.ecart) best = q; const s = symptome(q.prise, { seuil: 48 }), B = s ? decrit(s) : bravo(q.prise); if (s) S.port.etiquette(s.note, B.bulle); S.humeur(s ? 'calme' : 'ravie'); const a = await S.panneau({ titre: B.titre, corps: anneaux(q.prise), duo: true, actions: [...deuxVoix(S, q), { t: 'Continuer', v: 1 }, i === 0 ? { t: 'Encore une fois', v: 'encore', lien: true } : null] }); if (a !== 'encore') break; }
     // Le cadeau
     S.progres(5, N); await cadeau(S, best, 'Cadeau : ton chœur');
     vrai.seances.push({ t: Date.now(), s: Math.round((Date.now() - T0) / 1000), e: Math.round(mediane(bilan.e)), n: bilan.prises, cause: E0?.cause || null }); await range('derniere', best.pcm, best.sr); garde(vrai);
     S.port.efface(); S.haute(true); S.progres(6, N); S.humeur('ravie'); const L = [];
-    if (res) L.push(res.mieux ? `Ton ${nomNote(sy.r.but)} est passé de ${Math.round(res.a)} à ${Math.round(res.b)} cents d’écart.` : `Ton ${nomNote(sy.r.but)} résiste. Je le remets au programme.`); if (E0) L.push(`J’ai appris que ${CAUSES[E0.cause].nom} compte beaucoup chez toi.`); L.push(`${pluriel(bilan.prises, 'prise écoutée', 'prises écoutées')} aujourd’hui.`);
+    if (res) L.push(res.mieux ? `Ton ${nomNote(sy.r.but)} est passé de ${note100(res.a)} à ${note100(res.b)} sur 100.` : `Ton ${nomNote(sy.r.but)} résiste. Je le remets au programme.`); if (E0) L.push(`J’ai appris que ${CAUSES[E0.cause].nom} compte beaucoup chez toi.`); L.push(`${pluriel(bilan.prises, 'prise écoutée', 'prises écoutées')} aujourd’hui.`);
     const nx = priorite(el); if (nx) L.push(nx.type === 'saut' ? 'La prochaine fois : les sauts.' : `La prochaine fois : autour du ${nomNote(nx.m)}.`);
     await S.panneau({ titre: 'C’est fini pour aujourd’hui', voix: 'fin', corps: h('ul.gestes.simples', L.map((t) => h('li', h('span', t)))), actions: [{ t: 'Terminer', v: 1 }] }); S.ferme(); return true;
   } catch (e) { son.virtuel = null; app.el = vrai; S.ferme(); garde(vrai); if (e.name !== 'Sortie') { console.error(e); throw e; } return false; }
 }
 export async function cadeau(S, p, titre, extra = []) {
-  S.humeur('calme', [0, -0.5]); S.panneau({ titre, texte: 'Je copie ta voix, je l’accorde, et je répartis les rôles.' }); await S.pause(80); const P = choeur(p); S.amies = [3, -3, 5, -5].map((d) => ({ d, L: new (S.L.constructor)() })); dit('choeur'); await S.pause(3600);
+  S.humeur('calme', [0, -0.5]); S.panneau({ titre, texte: 'Je copie ta voix, je l’accorde, et je répartis les rôles.' }); await S.pause(80); const P = choeur(p); S.amies = [[3, 'abricot'], [-3, 'rose'], [5, 'or'], [-5, 'menthe']].map(([d, t]) => ({ d, L: new S.L.constructor(t) })); dit('choeur'); await S.pause(3600);
   const joue = async () => { son.tais(); await S.pause(80); const q = son.ctx.currentTime + 0.12; const Ls = P.map((x) => son.joue(x.x, { sr: x.sr, gain: x.gain, pan: x.pan, salle: 0.5, quand: q + x.d })); S.choeurJoue = true; S.humeur('ravie'); S.port.montre(p.ph); const ct = contourJuste(p); S.port.relit({ ...p.prise, ct }); await S.att(S.suit(Ls[0], p.ph, { contour: ct })); S.port.tete = null; S.choeurJoue = false; };
-  const suite = S.panneau({ titre, texte: 'Toutes ces voix sont la tienne.', actions: [{ t: 'Réécouter', icone: 'joue', f: () => joue().catch(() => {}) }, ...extra, { t: 'Continuer', v: 1 }] }); joue().catch(() => {}); const v = await suite; son.tais(); S.amies = []; S.choeurJoue = false; return v;
+  const suite = S.panneau({ titre, texte: 'Toutes ces voix sont la tienne.', actions: [{ t: 'Réécouter', icone: 'joue', calme: true, f: () => joue().catch(() => {}) }, ...extra, { t: 'Continuer', v: 1 }] }); joue().catch(() => {}); const v = await suite; son.tais(); S.amies = []; S.choeurJoue = false; return v;
 }
 export function choisitPhrase(el, sy) {
   const mois = new Date().getMonth(), noel = mois === 11; let best = null; const vus = el.vues || (el.vues = {});

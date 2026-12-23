@@ -5,17 +5,17 @@ import { son } from './son.js';
 import { contour } from './dsp/hauteur.js';
 import { marques, mediane, hnr, jitter, ecart, vibrato } from './dsp/voix.js';
 import { echantillon } from './dsp/justesse.js';
-import { retiens, nomNote, priorite } from './cerveau/eleve.js';
+import { retiens, nomNote, priorite, registre } from './cerveau/eleve.js';
 import { SAUTS } from './cerveau/compose.js';
 import { garde, range } from './coffre.js';
 import { symptome } from './cerveau/causes.js';
 import { decrit } from './mots.js';
 
 /* Enregistre librement pendant qu'une vague se dessine. */
-export async function libre(S, { dur, f, bas, haut, dis = '', finSilence = 0.9, min = 1.2, attente = 9, pcmVirtuel } = {}) {
+export async function libre(S, { dur, f, bas, haut, dis = '', finSilence = 0.9, min = 1.2, attente = 9, chrono = false, pcmVirtuel } = {}) {
   const P = S.port; P.efface(); P.vague = { f, dur, bas, haut, pts: [] }; S.bornes = { bas, haut }; S.humeur('ecoute'); S.dis(dis); S.libre = true; if (!son.virtuel) await S.att(S.app.micro()); son.enregistre(0.1);
   const sim = son.virtuel && pcmVirtuel ? son.simule(pcmVirtuel, 24000) : null; S._sim = sim; let debut = null, sil = 0, der = son.ctx.currentTime, voise = 0, stop; const t0 = der, fin = new Promise((r) => { stop = r; });
-  const off = son.ecoute((q) => { const v = !Number.isNaN(q.midi), dt = q.t - der; der = q.t; if (debut === null) { voise = v ? voise + 1 : 0; if (voise >= 4) { debut = q.t; S.dis(''); } else if (q.t - t0 > attente) stop(false); return; } const t = q.t - debut; sil = v ? 0 : sil + dt; if (v && t <= dur) P.vague.pts.push({ t, m: Math.max(bas - 3, Math.min(haut + 3, q.midi)), ok: f ? Math.abs(f(t) - q.midi) < 2 : true }); else if (!v) P.vague.pts.push(null); if (t > dur + 0.2 || (sil > finSilence && t > min)) stop(true); });
+  const off = son.ecoute((q) => { const v = !Number.isNaN(q.midi), dt = q.t - der; der = q.t; if (debut === null) { voise = v ? voise + 1 : 0; if (voise >= 4) { debut = q.t; S.dis(''); } else if (q.t - t0 > attente) stop(false); return; } const t = q.t - debut; sil = v ? 0 : sil + dt; if (!f && t <= dur) { P.vague.pts.push({ t, n: q.niveau }); if (chrono) S.dis(`${Math.max(1, Math.round(t))} s`); } else if (v && t <= dur) P.vague.pts.push({ t, m: Math.max(bas - 3, Math.min(haut + 3, q.midi)), ok: f ? Math.abs(f(t) - q.midi) < 2 : true }); else if (!v) P.vague.pts.push(null); if (t > dur + 0.2 || (sil > finSilence && t > min)) stop(true); });
   const ok = await S.att(fin).finally(() => { off(); S.libre = false; }); sim?.arrete(); const pcm = son.finEnregistrement(); S.dis(''); return ok ? { pcm, sr: son.sr } : null;
 }
 const quantile = (a, q) => { const b = a.slice().sort((x, y) => x - y); return b[Math.max(0, Math.min(b.length - 1, Math.round(q * (b.length - 1))))]; };
@@ -52,7 +52,7 @@ export async function accueil(app) {
     S.progres(3, N); let ten = null; const but = Math.round((cb + ch) / 2);
     for (let k = 0; k < 2 && !ten; k++) {
       await S.panneau({ titre: 'Tiens un « a »', texte: 'Sur une note facile, d’une seule respiration, aussi longtemps que tu peux.', voix: 'tiens', actions: [{ t: 'Commencer', v: 1, icone: 'micro' }] }); S.panneau({});
-      const r = await libre(S, { dur: 20, bas: but - 9, haut: but + 9, dis: 'Aaa…', finSilence: 0.5, min: 1.2 });
+      const r = await libre(S, { dur: 20, bas: but - 9, haut: but + 9, chrono: true, dis: 'Aaa…', finSilence: 0.5, min: 1.2 });
       if (r) { const c = contour(r.pcm, r.sr, { seuilRms: son.seuil * 0.8 }), g = marques(r.pcm, r.sr, c), v = []; c.midi.forEach((m, i) => { if (!Number.isNaN(m)) v.push(i); }); if (v.length > 90) { const e = echantillon(r.pcm, r.sr, c, g), m = Array.from(c.midi).slice(v[12], v[v.length - 12]); ten = { s: v.length * c.pas, hnr: mediane(v.map((i) => hnr(c.ap[i]))), jitter: jitter(g), stable: ecart(m.filter((x) => !Number.isNaN(x))) * 100, vib: vibrato(Float32Array.from(m), c.pas) }; if (e) { app.ech = e; await range('echantillon', e.pcm, e.sr, { t2: e.t, midi: e.midi }); el.reglages.guide = 'moi'; } } }
     }
     Object.assign(el.voix, { tenue: ten?.s, hnr: ten?.hnr }); if (ten) el.formes.push({ t: Date.now(), hnr: ten.hnr, jitter: ten.jitter, aigu, etat: 'connaissance' });
@@ -67,7 +67,7 @@ export async function accueil(app) {
 }
 export function portrait(el, ten) {
   const v = el.voix, L = []; const p = priorite(el);
-  L.push(`Elle va du ${nomNote(v.grave)} au ${nomNote(v.aigu)}, soit ${pluriel(v.aigu - v.grave, 'demi-ton', 'demi-tons')}.`);
+  L.push(`Elle va du ${nomNote(v.grave)} au ${nomNote(v.aigu)}. Registre le plus proche : ${registre(v)}.`);
   if (ten?.s) L.push(ten.s >= 15 ? `Tu tiens ${Math.round(ten.s)} secondes d’un seul souffle : une vraie réserve.` : ten.s >= 8 ? `Tu tiens ${Math.round(ten.s)} secondes d’un seul souffle.` : `Tu tiens ${Math.round(ten.s)} secondes d’un souffle. On va l’allonger.`);
   if (ten?.vib && ten.vib.reg > 0.5 && ten.vib.cents > 14) L.push('Tu as déjà un vibrato, sans y penser.'); else if (ten && ten.stable < 16) L.push('Ta note tenue ne bouge presque pas : c’est rare au début.');
   if (p) L.push(p.type === 'saut' ? `Ma première piste : ton saut de ${SAUTS[Math.abs(p.d)]}.` : p.su > 1 && p.e > 40 ? `Ma première piste : ton ${nomNote(p.m)}.` : `Je veux t’entendre autour du ${nomNote(p.m)}.`);

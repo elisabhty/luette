@@ -23,6 +23,7 @@ Tout tourne sur l'appareil : ni serveur, ni compte, ni statistiques.
 | `js/cerveau/` | les causes et l'enquête, le profil, le compositeur, les chansons, l'harmonie |
 | `js/scene.js`, `js/portee.js`, `js/luette.js` | la scène, la phrase à chanter, la mascotte |
 | `js/accueil.js`, `js/seance.js`, `js/ecrans/` | les parcours et les pages |
+| `js/bilan.js`, `js/pochettes.js`, `js/icones.js` | les notes sur 100, les pochettes des chansons, les icônes |
 | `audio/voix/` | la voix parlée de Luette (ElevenLabs, voix « Amelie ») |
 
 ## Travailler dessus
@@ -41,4 +42,4 @@ npm run version   # avant chaque mise en ligne : refait sw.js
 - L'enquête est testée sur des élèves virtuels dont le défaut est connu. Leurs défauts suivent les mêmes hypothèses que l'enquête : ce n'est pas une preuve sur de vrais élèves.
 - Les tables de `js/cerveau/causes.js` viennent de la pédagogie du chant. Un professeur de chant devrait les relire.
 
-Police : Anybody (SIL OFL, `fonts/OFL.txt`). Chansons : domaine public.
+Polices : Gabarito et Figtree (SIL OFL, `fonts/OFL.txt`). Icônes : Phosphor (MIT). Chansons : domaine public.

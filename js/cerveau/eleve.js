@@ -91,3 +91,7 @@ export function priorite(el, t = Date.now()) {
 
 export const niveauGlobal = (el) => { const c = el.comp, k = Object.keys(c).filter((x) => c[x].n); return k.length ? Math.round(k.reduce((s, x) => s + c[x].m, 0) / k.length) : 0; };
 export function serie(el, t = Date.now()) { const j = new Set(el.seances.map((s) => new Date(s.t).toDateString())); let n = 0, d = new Date(t); if (!j.has(d.toDateString())) d = new Date(d - JOUR); while (j.has(d.toDateString())) { n++; d = new Date(d - JOUR); } return n; }
+
+/* Le registre le plus proche, d'après le milieu de l'étendue. Une indication, pas un classement. */
+const REGISTRES = [['basse', 52], ['baryton', 57], ['ténor', 60.5], ['alto', 65], ['mezzo', 69], ['soprano', 72.5]];
+export const registre = (v) => REGISTRES.reduce((a, b) => (Math.abs(b[1] - (v.grave + v.aigu) / 2) < Math.abs(a[1] - (v.grave + v.aigu) / 2) ? b : a))[0];
